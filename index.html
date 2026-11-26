@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4d3a">
+<title>Agenda Commerciale</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--bg:#f3f5f1;--card:#fff;--ink:#1c2420;--mute:#5d6b63;--line:#d9dfd8;--acc:#1f4d3a;--onacc:#fff;--warn:#b3361f;--ok:#2f7a4f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--card:#1b2420;--ink:#e8eee9;--mute:#9aaaa0;--line:#2c3832;--acc:#7fd1a2;--onacc:#0e1a13;--warn:#ff8a73;--ok:#7fd1a2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121815;--card:#1b2420;--ink:#e8eee9;--mute:#9aaaa0;--line:#2c3832;--acc:#7fd1a2;--onacc:#0e1a13;--warn:#ff8a73;--ok:#7fd1a2;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;padding-bottom:84px}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;margin:8px 0 4px}
+h2{font-size:1.1rem;margin:22px 0 8px}
+.sub{color:var(--mute);margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;display:block;width:100%;text-align:left;color:inherit;font:inherit}
+button.card{cursor:pointer}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.t{font-weight:700}.m{color:var(--mute);font-size:.92rem}
+.late{color:var(--warn);font-weight:700}.ok{color:var(--ok);font-weight:700}
+.btn{background:var(--acc);color:var(--onacc);border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.s{background:transparent;color:var(--acc);border:2px solid var(--acc)}
+.btn.d{background:transparent;color:var(--warn);border:2px solid var(--warn)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;border:0;color:var(--mute);font:inherit;padding:14px 4px;cursor:pointer}
+nav button[aria-current=true]{color:var(--acc);font-weight:700;box-shadow:inset 0 3px 0 var(--acc)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(560px,94vw);max-height:90vh;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+label{display:block;font-weight:700;margin:12px 0 4px;font-size:.95rem}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:90px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.empty{color:var(--mute);padding:18px;border:1px dashed var(--line);border-radius:12px;text-align:center}
+</style>
+</head>
+<body>
+<main id="v"></main>
+<nav>
+<button data-t="oggi">Oggi</button><button data-t="clienti">Clienti</button><button data-t="offerte">Offerte</button><button data-t="dati">Dati</button>
+</nav>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={clients:[],offers:[],visits:[]};
+try{const r=localStorage.getItem('giro-v1');if(r)S=JSON.parse(r)}catch(e){}
+const save=()=>{try{localStorage.setItem('giro-v1',JSON.stringify(S))}catch(e){}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const addDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
+const diff=(a,b)=>Math.round((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5);
+const fd=d=>d?new Date(d+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'}):'';
+const last=c=>S.visits.filter(v=>v.cid===c.id).map(v=>v.date).sort().pop();
+const due=c=>c.next||(last(c)?addDays(last(c),+c.freq||14):today());
+let tab='oggi';
+function show(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));$('#v').innerHTML=({oggi,clienti,offerte,dati})[t]();window.scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+
+function oggi(){
+ const t=today(),cs=S.clients.map(c=>({c,d:due(c)})).filter(x=>x.d<=addDays(t,3)).sort((a,b)=>a.d.localeCompare(b.d));
+ const act=S.offers.filter(o=>o.start<=t&&o.end>=t);
+ return `<h1>Oggi</h1><p class="sub">${new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</p>
+ <h2>Da visitare</h2>${cs.length?cs.map(({c,d})=>{const n=diff(t,d);return `<button class="card" onclick="detail('${c.id}')"><div class="row"><span class="t">${esc(c.name)}</span><span class="${n>0?'late':'m'}">${n>0?'in ritardo di '+n+(n==1?' giorno':' giorni'):n==0?'oggi':'tra '+(-n)+(n==-1?' giorno':' giorni')}</span></div><div class="m">${esc(c.type)} ${c.addr?'- '+esc(c.addr):''}</div></button>`}).join(''):'<div class="empty">Nessuna visita in programma. Aggiungi i clienti dalla scheda Clienti.</div>'}
+ <h2>Offerte attive oggi</h2>${act.length?act.map(o=>`<div class="card"><div class="row"><span class="t">${esc(o.prod)}</span><span class="t">${esc(o.price)}</span></div><div class="m">fino al ${fd(o.end)}${o.cond?' - '+esc(o.cond):''}</div></div>`).join(''):'<div class="empty">Nessuna offerta attiva. Inserisci la circolare nella scheda Offerte.</div>'}`}
+
+function clienti(){
+ const l=[...S.clients].sort((a,b)=>a.name.localeCompare(b.name));
+ return `<h1>Clienti</h1><div class="btns"><button class="btn" onclick="editClient()">Nuovo cliente</button></div>
+ <input id="q" placeholder="Cerca per nome o indirizzo" oninput="filt(this.value)" aria-label="Cerca cliente"><div id="lst">${list(l)}</div>`}
+const list=l=>l.length?l.map(c=>`<button class="card" onclick="detail('${c.id}')"><div class="row"><span class="t">${esc(c.name)}</span><span class="m">${esc(c.type)}</span></div><div class="m">${esc(c.addr)}</div></button>`).join(''):'<div class="empty">Nessun cliente trovato.</div>';
+function filt(q){q=q.toLowerCase();$('#lst').innerHTML=list(S.clients.filter(c=>(c.name+' '+c.addr).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name)))}
+
+function dlg(html){const d=$('#dlg');d.innerHTML=html;if(!d.open)d.showModal()}
+const close=()=>$('#dlg').close();
+function field(k,l,v,t,opts){v=v==null?'':v;
+ if(t==='area')return `<label for="f_${k}">${l}</label><textarea id="f_${k}">${esc(v)}</textarea>`;
+ if(t==='sel')return `<label for="f_${k}">${l}</label><select id="f_${k}">${opts.map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select>`;
+ return `<label for="f_${k}">${l}</label><input id="f_${k}" type="${t||'text'}" value="${esc(v)}">`}
+const val=k=>$('#f_'+k).value.trim();
+
+function editClient(id){
+ const c=S.clients.find(x=>x.id===id)||{};
+ dlg(`<h2 style="margin-top:0">${id?'Modifica cliente':'Nuovo cliente'}</h2>${field('name','Nome','','text')}`.replace('value=""',`value="${esc(c.name||'')}"`)+
+ field('type','Tipo',c.type,'sel',['Bar','Negozio','Macelleria','Gastronomia','Ristorante','Supermercato','Altro'])+
+ field('addr','Indirizzo',c.addr)+field('tel','Telefono',c.tel,'tel')+field('ref','Referente',c.ref)+
+ field('freq','Ogni quanti giorni lo visito',c.freq||14,'number')+field('note','Note',c.note,'area')+
+ `<div class="btns"><button class="btn" onclick="saveClient('${id||''}')">Salva</button><button class="btn s" onclick="close()">Annulla</button>${id?`<button class="btn d" onclick="delClient('${id}')">Elimina</button>`:''}</div>`)}
+function saveClient(id){
+ if(!val('name')){$('#f_name').focus();return}
+ const o={name:val('name'),type:val('type'),addr:val('addr'),tel:val('tel'),ref:val('ref'),freq:+val('freq')||14,note:val('note')};
+ if(id)Object.assign(S.clients.find(x=>x.id===id),o);else S.clients.push({id:uid(),...o});
+ save();close();show(tab)}
+function delClient(id){if(!confirm('Eliminare il cliente e tutte le sue visite?'))return;S.clients=S.clients.filter(c=>c.id!==id);S.visits=S.visits.filter(v=>v.cid!==id);save();close();show(tab)}
+
+function detail(id){
+ const c=S.clients.find(x=>x.id===id),vs=S.visits.filter(v=>v.cid===id).sort((a,b)=>b.date.localeCompare(a.date));
+ dlg(`<h2 style="margin-top:0">${esc(c.name)}</h2><div class="m">${esc(c.type)}${c.ref?' - referente: '+esc(c.ref):''}</div>
+ ${c.addr?`<p>${esc(c.addr)}</p>`:''}${c.note?`<p class="m">${esc(c.note)}</p>`:''}
+ <p class="m">Prossima visita: <b>${fd(due(c))}</b></p>
+ <div class="btns">${c.tel?`<a class="btn" href="tel:${esc(c.tel)}">Chiama</a>`:''}${c.addr?`<a class="btn s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.addr)}">Mappa</a>`:''}<button class="btn" onclick="visit('${id}')">Registra visita</button><button class="btn s" onclick="editClient('${id}')">Modifica</button><button class="btn s" onclick="close()">Chiudi</button></div>
+ <h2>Storico visite</h2>${vs.length?vs.map(v=>`<div class="card"><div class="row"><span class="t">${fd(v.date)}</span><span class="m">${esc(v.esito)}</span></div>${v.ord?`<div>Ordine: ${esc(v.ord)}</div>`:''}${v.nota?`<div class="m">${esc(v.nota)}</div>`:''}</div>`).join(''):'<div class="empty">Ancora nessuna visita.</div>'}`)}
+function visit(id){
+ const c=S.clients.find(x=>x.id===id);
+ dlg(`<h2 style="margin-top:0">Visita da ${esc(c.name)}</h2>`+field('date','Data',today(),'date')+field('esito','Esito','Ordine preso','sel',['Ordine preso','Interessato, da risentire','Non c\u2019era','Rifiuta','Solo cortesia'])+
+ field('ord','Cosa ha ordinato')+field('nota','Note','','area')+field('next','Prossima visita',addDays(today(),+c.freq||14),'date')+
+ `<div class="btns"><button class="btn" onclick="saveVisit('${id}')">Salva visita</button><button class="btn s" onclick="detail('${id}')">Annulla</button></div>`)}
+function saveVisit(id){
+ S.visits.push({id:uid(),cid:id,date:val('date')||today(),esito:val('esito'),ord:val('ord'),nota:val('nota')});
+ S.clients.find(x=>x.id===id).next=val('next')||'';save();close();show(tab)}
+
+function offerte(){
+ const l=[...S.offers].sort((a,b)=>a.start.localeCompare(b.start)),t=today();
+ return `<h1>Offerte</h1><p class="sub">Inserisci le offerte della circolare.</p><div class="btns"><button class="btn" onclick="editOffer()">Nuova offerta</button></div>
+ ${l.length?l.map(o=>{const a=o.start<=t&&o.end>=t;return `<button class="card" onclick="editOffer('${o.id}')"><div class="row"><span class="t">${esc(o.prod)}</span><span class="t">${esc(o.price)}</span></div><div class="m">${fd(o.start)} - ${fd(o.end)} <span class="${a?'ok':''}">${a?'attiva':o.end<t?'scaduta':'in arrivo'}</span></div>${o.cond?`<div class="m">${esc(o.cond)}</div>`:''}</button>`}).join(''):'<div class="empty">Nessuna offerta inserita.</div>'}`}
+function editOffer(id){
+ const o=S.offers.find(x=>x.id===id)||{};
+ dlg(`<h2 style="margin-top:0">${id?'Modifica offerta':'Nuova offerta'}</h2>`+field('prod','Prodotto',o.prod)+field('price','Prezzo',o.price)+field('start','Inizio',o.start||today(),'date')+field('end','Fine',o.end||addDays(today(),30),'date')+field('cond','Condizioni',o.cond,'area')+
+ `<div class="btns"><button class="btn" onclick="saveOffer('${id||''}')">Salva</button><button class="btn s" onclick="close()">Annulla</button>${id?`<button class="btn d" onclick="delOffer('${id}')">Elimina</button>`:''}</div>`)}
+function saveOffer(id){
+ if(!val('prod')){$('#f_prod').focus();return}
+ const o={prod:val('prod'),price:val('price'),start:val('start'),end:val('end'),cond:val('cond')};
+ if(id)Object.assign(S.offers.find(x=>x.id===id),o);else S.offers.push({id:uid(),...o});
+ save();close();show(tab)}
+function delOffer(id){S.offers=S.offers.filter(o=>o.id!==id);save();close();show(tab)}
+
+function ics(){
+ const f=d=>d.replace(/-/g,''),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Agenda Commerciale//IT'];
+ const ev=(o,d,title,days)=>{L.push('BEGIN:VEVENT','UID:'+o.id+'-'+title.length+'@giro','DTSTAMP:'+f(today())+'T080000Z','DTSTART;VALUE=DATE:'+f(d),'DTEND;VALUE=DATE:'+f(addDays(d,1)),'SUMMARY:'+title+': '+o.prod.replace(/[,;\n]/g,' '),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Offerta','TRIGGER:-P'+days+'D','END:VALARM','END:VEVENT')};
+ S.offers.forEach(o=>{ev(o,o.start,'Parte offerta',2);ev(o,o.end,'Ultimo giorno offerta',3)});
+ L.push('END:VCALENDAR');return L.join('\r\n')}
+function dati(){
+ return `<h1>Dati</h1><p class="sub">Tutto è salvato solo su questo telefono.</p>
+ <div class="card"><div class="t">Calendario delle offerte</div><p class="m">Copia il testo, salvalo in un file con estensione .ics e aprilo: il calendario importerà inizio e fine di ogni offerta con un avviso.</p><div class="btns"><button class="btn" onclick="cp(ics())">Copia calendario</button></div></div>
+ <div class="card"><div class="t">Copia di sicurezza</div><p class="m">Copia tutti i dati e incollali in una nota o in un messaggio a te stesso.</p><div class="btns"><button class="btn" onclick="cp(JSON.stringify(S))">Copia dati</button><button class="btn s" onclick="imp()">Ripristina da testo</button></div></div>
+ <p class="m" id="msg" role="status"></p>`}
+async function cp(t){try{await navigator.clipboard.writeText(t);$('#msg').textContent='Copiato.'}catch(e){dlg(`<h2 style="margin-top:0">Copia a mano</h2><textarea id="f_x" style="min-height:240px">${esc(t)}</textarea><div class="btns"><button class="btn" onclick="close()">Chiudi</button></div>`);$('#f_x').select()}}
+function imp(){dlg(`<h2 style="margin-top:0">Ripristina</h2><p class="m">Incolla i dati copiati prima. Sostituiranno quelli attuali.</p><textarea id="f_x" style="min-height:200px"></textarea><div class="btns"><button class="btn" onclick="doImp()">Ripristina</button><button class="btn s" onclick="close()">Annulla</button></div>`)}
+function doImp(){try{const d=JSON.parse($('#f_x').value);if(!d.clients||!d.offers||!d.visits)throw 0;S=d;save();close();show('dati')}catch(e){alert('Testo non valido: incolla esattamente i dati copiati.')}}
+show('oggi');
+</script>
+</body>
+</html>
